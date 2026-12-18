@@ -1,0 +1,13 @@
+diff --git a/libswscale/ops.h b/libswscale/ops.h
+index 64a4a6d..b794d53 100644
+--- a/libswscale/ops.h
++++ b/libswscale/ops.h
+@@ -23,6 +23,8 @@
+
+ #include <assert.h>
+ #include <stdbool.h>
++#ifndef _MSC_VER
+ #include <stdalign.h>
++#endif
+
+ #include "graph.h"

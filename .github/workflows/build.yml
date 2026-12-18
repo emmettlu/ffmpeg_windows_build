@@ -73,7 +73,7 @@ jobs:
       - name: Apply Windows SDK 19041 compatibility patch
         if: startsWith(matrix.version, 'n8.')
         working-directory: ${{ env.PROJECT_PATH }}
-        run: git apply ../patches/d3d12-get-desc.patch
+        run: git apply ../patches/d3d12-get-desc.patch ../patches/swscale-stdalign.patch
 
       - name: Checkout dav1d
         if: ${{ !startsWith(matrix.version, 'n2.') && !startsWith(matrix.version, 'n3.') }}
