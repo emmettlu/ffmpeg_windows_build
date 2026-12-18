@@ -94,6 +94,10 @@ jobs:
               options+=(--enable-libdav1d --pkg-config-flags=--static)
               ;;
           esac
+          if [[ "$PROJECT_VERSION" == n8.* ]]; then
+            # SDK 19041 lacks the two-argument ID3D12Resource::GetDesc declaration.
+            options+=(--disable-filter=mestimate_d3d12)
+          fi
 
           ./configure --toolchain=msvc --arch=x86_64 --prefix=../install \
             --enable-static --disable-shared --disable-debug --disable-doc \
@@ -103,6 +107,10 @@ jobs:
               exit 1
             }
 
+          grep -q "^#define CONFIG_HEVC_DECODER 1" config*.h
+          if [[ -d ../dav1d ]]; then
+            grep -q "^#define CONFIG_LIBDAV1D_DECODER 1" config*.h
+          fi
           make -j"$(nproc)" install
           for lib in ../install/lib/lib*.a; do
             [[ -f "$lib" ]] || continue
