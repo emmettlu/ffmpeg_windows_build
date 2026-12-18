@@ -56,8 +56,22 @@ jobs:
           tar -xf nasm.zip || exit /b 1
           >> "%GITHUB_PATH%" echo %GITHUB_WORKSPACE%\nasm-2.16.03
 
+      - name: Check out build patches
+        if: startsWith(matrix.version, 'n4.') || startsWith(matrix.version, 'n8.')
+        uses: actions/checkout@v6
+
       - name: Checkout ${{ env.PROJECT_PATH }}
         run: git -c core.autocrlf=false clone --depth 1 --branch %PROJECT_VERSION% %PROJECT_REPOSITORY% %PROJECT_PATH%
+
+      - name: Apply Windows atomic exchange patch
+        if: startsWith(matrix.version, 'n4.')
+        working-directory: ${{ env.PROJECT_PATH }}
+        run: git apply ../patches/atomic-exchange.patch
+
+      - name: Apply Windows SDK 19041 compatibility patch
+        if: startsWith(matrix.version, 'n8.')
+        working-directory: ${{ env.PROJECT_PATH }}
+        run: git apply ../patches/d3d12-get-desc.patch
 
       - name: Checkout dav1d
         if: ${{ !startsWith(matrix.version, 'n2.') && !startsWith(matrix.version, 'n3.') }}
@@ -66,6 +80,8 @@ jobs:
       - name: Set up uv
         if: ${{ hashFiles('dav1d/meson.build') != '' }}
         uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
 
       - name: Build dav1d
         if: ${{ hashFiles('dav1d/meson.build') != '' }}
@@ -94,10 +110,6 @@ jobs:
               options+=(--enable-libdav1d --pkg-config-flags=--static)
               ;;
           esac
-          if [[ "$PROJECT_VERSION" == n8.* ]]; then
-            # SDK 19041 lacks the two-argument ID3D12Resource::GetDesc declaration.
-            options+=(--disable-filter=mestimate_d3d12)
-          fi
 
           ./configure --toolchain=msvc --arch=x86_64 --prefix=../install \
             --enable-static --disable-shared --disable-debug --disable-doc \

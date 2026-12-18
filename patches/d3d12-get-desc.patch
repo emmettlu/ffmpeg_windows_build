@@ -1,0 +1,45 @@
+--- a/libavutil/hwcontext_d3d12va_internal.h
++++ b/libavutil/hwcontext_d3d12va_internal.h
+@@ -32,6 +32,11 @@
+ #define COBJMACROS
+ #endif
+
++// SDK 19041 declares GetDesc with a by-value return. Use the Windows COM ABI.
++#define FF_D3D12_GET_DESC(resource, desc) \
++    ((D3D12_RESOURCE_DESC *(STDMETHODCALLTYPE *)(ID3D12Resource *, D3D12_RESOURCE_DESC *)) \
++     (resource)->lpVtbl->GetDesc)((resource), (desc))
++
+ /**
+  * @def DX_CHECK
+  *
+--- a/libavcodec/d3d12va_decode.c
++++ b/libavcodec/d3d12va_decode.c
+@@ -83,7 +83,7 @@
+     }
+
+     // allocate frame
+-    output_resource->lpVtbl->GetDesc(output_resource, &desc);
++    FF_D3D12_GET_DESC(output_resource, &desc);
+     desc.Flags = D3D12_RESOURCE_FLAG_VIDEO_DECODE_REFERENCE_ONLY | D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+
+     if (FAILED(ID3D12Device_CreateCommittedResource(device_hwctx->device, &props, D3D12_HEAP_FLAG_NONE, &desc,
+--- a/libavfilter/vf_mestimate_d3d12.c
++++ b/libavfilter/vf_mestimate_d3d12.c
+@@ -792,7 +792,7 @@
+     UINT num_rows_back;
+
+     // Get the resource description for backward texture
+-    s->resolved_mv_texture_back->lpVtbl->GetDesc(s->resolved_mv_texture_back, &texture_desc_back);
++    FF_D3D12_GET_DESC(s->resolved_mv_texture_back, &texture_desc_back);
+
+     av_log(ctx, AV_LOG_DEBUG, "Back texture desc: Width=%llu, Height=%u, Format=%d\n",
+            (unsigned long long)texture_desc_back.Width, texture_desc_back.Height, texture_desc_back.Format);
+@@ -833,7 +833,7 @@
+         UINT num_rows_fwd;
+
+         // Get the resource description for forward texture
+-        s->resolved_mv_texture_fwd->lpVtbl->GetDesc(s->resolved_mv_texture_fwd, &texture_desc_fwd);
++        FF_D3D12_GET_DESC(s->resolved_mv_texture_fwd, &texture_desc_fwd);
+
+         av_log(ctx, AV_LOG_DEBUG, "Fwd texture desc: Width=%llu, Height=%u, Format=%d\n",
+                (unsigned long long)texture_desc_fwd.Width, texture_desc_fwd.Height, texture_desc_fwd.Format);
