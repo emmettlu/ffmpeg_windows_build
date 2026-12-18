@@ -21,7 +21,7 @@ jobs:
         shell: cmd
     env:
       _CL_: /arch:${{ matrix.isa }}
-      PROJECT_REPOSITORY: FFmpeg/FFmpeg
+      PROJECT_REPOSITORY: https://git.ffmpeg.org/ffmpeg.git
       PROJECT_VERSION: ${{ matrix.version }}
       PROJECT_PATH: ffmpeg
       PROJECT_BIN: ffmpeg
@@ -57,19 +57,11 @@ jobs:
           >> "%GITHUB_PATH%" echo %GITHUB_WORKSPACE%\nasm-2.16.03
 
       - name: Checkout ${{ env.PROJECT_PATH }}
-        uses: actions/checkout@v6
-        with:
-          repository: ${{ env.PROJECT_REPOSITORY }}
-          ref: refs/tags/${{ env.PROJECT_VERSION }}
-          path: ${{ env.PROJECT_PATH }}
+        run: git -c core.autocrlf=false clone --depth 1 --branch %PROJECT_VERSION% %PROJECT_REPOSITORY% %PROJECT_PATH%
 
       - name: Checkout dav1d
         if: ${{ !startsWith(matrix.version, 'n2.') && !startsWith(matrix.version, 'n3.') }}
-        uses: actions/checkout@v6
-        with:
-          repository: videolan/dav1d
-          ref: refs/tags/1.5.5
-          path: dav1d
+        run: git -c core.autocrlf=false clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d.git dav1d
 
       - name: Set up uv
         if: ${{ hashFiles('dav1d/meson.build') != '' }}
@@ -95,7 +87,10 @@ jobs:
           case "$PROJECT_VERSION" in
             n2.*|n3.*) options+=(--disable-ffserver) ;;
             *)
+              mv ../install/lib/libdav1d.a ../install/lib/dav1d.lib
               export PKG_CONFIG_PATH="$PWD/../install/lib/pkgconfig"
+              sed -i 's|^prefix=.*|prefix=../install|' "$PKG_CONFIG_PATH/dav1d.pc"
+              pkg-config --static --cflags --libs dav1d
               options+=(--enable-libdav1d --pkg-config-flags=--static)
               ;;
           esac
@@ -104,7 +99,7 @@ jobs:
             --enable-static --disable-shared --disable-debug --disable-doc \
             --disable-ffplay --enable-small --extra-cflags="-MD -Oi -Os -Gy -Gw" \
             --extra-ldflags="-OPT:REF -OPT:ICF" "${options[@]}" || {
-              tail -100 ffbuild/config.log config.log 2>/dev/null
+              tail -n 100 ffbuild/config.log config.log 2>/dev/null || true
               exit 1
             }
 
