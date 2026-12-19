@@ -46,6 +46,7 @@ jobs:
         with:
           version: 143
           prefer-size: true
+          release: true
 
       - name: Set up MSYS2
         uses: msys2/setup-msys2@v2
