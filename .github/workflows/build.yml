@@ -20,7 +20,7 @@ jobs:
       run:
         shell: cmd
     env:
-      _CL_: /arch:${{ matrix.isa }}
+      _CL_: /arch:${{ matrix.isa }} /Os
       PROJECT_REPOSITORY: https://git.ffmpeg.org/ffmpeg.git
       PROJECT_VERSION: ${{ matrix.version }}
       PROJECT_PATH: ffmpeg
@@ -32,7 +32,7 @@ jobs:
           git config --system core.longpaths true || exit /b 1
           reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f
 
-      - name: Check out build patches
+      - name: Check out build configuration
         if: startsWith(matrix.version, 'n4.') || startsWith(matrix.version, 'n8.')
         uses: actions/checkout@v6
 
@@ -42,9 +42,10 @@ jobs:
           version: 10.0.19041.0
 
       - name: Set up MSVC
-        uses: emmettlu/setup-msvc@v2
+        uses: emmettlu/setup-msvc@v3
         with:
           version: 143
+          prefer-size: true
 
       - name: Set up MSYS2
         uses: msys2/setup-msys2@v2
@@ -62,7 +63,7 @@ jobs:
           nasm-2.16.03\nasm.exe -v || exit /b 1
           >> "%GITHUB_PATH%" echo %RUNNER_TEMP%\nasm-2.16.03
 
-      - name: Checkout ${{ env.PROJECT_PATH }}
+      - name: Check out ${{ env.PROJECT_PATH }}
         run: git -c core.autocrlf=false clone --depth 1 --branch %PROJECT_VERSION% %PROJECT_REPOSITORY% %PROJECT_PATH%
 
       - name: Apply Windows atomic exchange patch
@@ -75,7 +76,7 @@ jobs:
         working-directory: ${{ env.PROJECT_PATH }}
         run: git apply ../patches/d3d12-get-desc.patch ../patches/swscale-stdalign.patch
 
-      - name: Checkout dav1d
+      - name: Check out dav1d
         if: ${{ !startsWith(matrix.version, 'n2.') && !startsWith(matrix.version, 'n3.') }}
         run: git -c core.autocrlf=false clone --depth 1 --branch 1.5.5 https://code.videolan.org/videolan/dav1d.git dav1d
 
@@ -91,16 +92,17 @@ jobs:
           CC: cl
           CXX: cl
         run: |
-          uvx meson setup dav1d-build dav1d --prefix="%GITHUB_WORKSPACE%\install" --libdir=lib ^
+          uvx meson@1.12.1 setup dav1d-build dav1d --prefix="%GITHUB_WORKSPACE%\install" --libdir=lib ^
             --buildtype=release --default-library=static -Db_vscrt=md ^
             -Denable_tools=false -Denable_tests=false || exit /b 1
-          uvx meson install -C dav1d-build
+          uvx meson@1.12.1 install -C dav1d-build
 
       - name: Build
         working-directory: ${{ env.PROJECT_PATH }}
         shell: msys2 {0}
         run: |
           set -eo pipefail
+          export PATH="$(cygpath -u "$FILTERED_TOOLS")/x64:$PATH"
           options=()
           case "$PROJECT_VERSION" in
             n2.*|n3.*) options+=(--disable-ffserver) ;;
@@ -115,7 +117,7 @@ jobs:
 
           ./configure --toolchain=msvc --arch=x86_64 --prefix=../install \
             --enable-static --disable-shared --disable-debug --disable-doc \
-            --disable-ffplay --enable-small --extra-cflags="-MD -Oi -Os -Gy -Gw" \
+            --disable-ffplay --extra-cflags="-MD -Oi -Os -Gy -Gw" \
             --extra-ldflags="-OPT:REF -OPT:ICF" "${options[@]}" || {
               tail -n 100 ffbuild/config.log config.log 2>/dev/null || true
               exit 1
@@ -131,16 +133,30 @@ jobs:
             mv "$lib" "../install/lib/$(basename "$lib" .a | sed 's/^lib//').lib"
           done
 
-      - name: Verify build
+      - name: Verify development files
         working-directory: install
         run: |
           for %%f in (bin\ffmpeg.exe bin\ffprobe.exe include\libavcodec\avcodec.h lib\avcodec.lib lib\avformat.lib lib\avutil.lib) do if not exist %%f exit /b 1
           if exist ..\dav1d if not exist lib\dav1d.lib exit /b 1
-          dumpbin /dependents bin\ffmpeg.exe || exit /b 1
-          dumpbin /dependents bin\ffprobe.exe
+
+      - name: Verify binaries
+        uses: emmettlu/setup-msvc/verify@v3
+        with:
+          files: |
+            install/bin/ffmpeg.exe
+            install/bin/ffprobe.exe
+          forbidden: |
+            dav1d.dll
+            libdav1d.dll
+
+      - name: Smoke test
+        if: matrix.isa == 'AVX2'
+        run: |
+          install\bin\ffmpeg.exe -version || exit /b 1
+          install\bin\ffprobe.exe -version
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           if-no-files-found: error
           name: ${{ env.PROJECT_BIN }}_${{ env.PROJECT_VERSION }}_${{ runner.os }}-${{ matrix.isa }}
