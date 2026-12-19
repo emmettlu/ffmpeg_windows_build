@@ -20,7 +20,6 @@ jobs:
       run:
         shell: cmd
     env:
-      _CL_: /arch:${{ matrix.isa }} /Os
       PROJECT_REPOSITORY: https://git.ffmpeg.org/ffmpeg.git
       PROJECT_VERSION: ${{ matrix.version }}
       PROJECT_PATH: ffmpeg
@@ -45,8 +44,8 @@ jobs:
         uses: emmettlu/setup-msvc@v3
         with:
           version: 143
-          prefer-size: true
-          release: true
+          compile-para: /arch:${{ matrix.isa }} /Os /GF
+          link-para: /DEBUG:NONE
 
       - name: Set up MSYS2
         uses: msys2/setup-msys2@v2
