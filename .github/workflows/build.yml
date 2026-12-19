@@ -127,6 +127,8 @@ jobs:
           if [[ -d ../dav1d ]]; then
             grep -q "^#define CONFIG_LIBDAV1D_DECODER 1" config*.h
           fi
+          # FFmpeg needs constant folding to remove calls to disabled backends.
+          export _CL_="$_CL_ /Og /Ob2"
           make -j"$(nproc)" install
           for lib in ../install/lib/lib*.a; do
             [[ -f "$lib" ]] || continue
